@@ -1,0 +1,7 @@
+node_modules/
+.pnpm-store/
+*.log
+test/last-contract.json
+test/last-formal.json
+writer/target/
+bin/

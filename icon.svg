@@ -1,0 +1,13 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- dsh-wsl-panel: terminal panel, 36x36 transparent canvas (DSH plugin artwork spec) -->
+  <rect x="6.5" y="7.5" width="23" height="21" rx="3" stroke="url(#wsl-frame)" stroke-width="2.6"/>
+  <path d="M6.5 13.2H29.5" stroke="url(#wsl-frame)" stroke-width="2.2"/>
+  <path d="M11.5 18L15.5 21.8L11.5 25.6" stroke="#51CFDB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M18.8 25.6H24.8" stroke="#51CFDB" stroke-width="2.8" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="wsl-frame" x1="6.5" y1="7.5" x2="29.5" y2="28.5" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#86B8F5"/>
+      <stop offset="1" stop-color="#4A65E8"/>
+    </linearGradient>
+  </defs>
+</svg>

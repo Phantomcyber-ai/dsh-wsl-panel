@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "WSL panel",
+    "description": "In-shell WSL hosting panel for DSH Desktop: hosts the dsh web kernel inside WSL with a real Linux PTY while minimal-mode presets keep working. Includes manifest-tracked kernel sync with incremental copy and cleanup, a state machine, actionable error codes and a diagnostics bundle, without changing shells or opening external browsers."
+  }
+}

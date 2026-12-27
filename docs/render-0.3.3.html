@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dsh-wsl-panel v0.3.3 · 内核同步日志/进度 渲染预览</title>
+<style>
+  /* DSH 壳主题变量的独立暗色取值（壳内由宿主注入） */
+  :root {
+    --dsw-alias-bg-layer-1: #1e2128;
+    --dsw-alias-bg-layer-2: #262a33;
+    --dsw-alias-border-l2: #3a3f4b;
+    --dsw-alias-label-primary: #e8eaf0;
+    --dsw-alias-label-secondary: #9aa0b4;
+    --dsw-alias-brand-primary: #5b8cff;
+    --dsw-alias-state-error-primary: #ef8f8f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #14161b; color: var(--dsw-alias-label-primary); font: 13px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif; }
+  .head { padding: 14px 18px 6px; }
+  .head h1 { font-size: 15px; margin: 0 0 4px; }
+  .head p { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+  .controls { padding: 10px 18px; display: flex; gap: 10px; align-items: center; }
+  .controls button {
+    font: inherit; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2);
+    border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px; padding: 5px 14px; cursor: pointer;
+  }
+  .controls button.primary { background: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); color: #fff; }
+  .controls button:disabled { opacity: .5; cursor: default; }
+  .controls .note { color: var(--dsw-alias-label-secondary); font-size: 11px; }
+  .cols { display: flex; gap: 14px; padding: 0 18px 18px; flex-wrap: wrap; }
+  .col { flex: 1 1 560px; min-width: 520px; }
+  .col-tag { font-size: 12px; color: var(--dsw-alias-label-secondary); margin: 0 0 6px; }
+  .col-tag b { color: var(--dsw-alias-label-primary); }
+
+  /* ====== 以下与 lib/client.js 的真实 CSS 类保持一致（仅按独立页补默认值） ====== */
+  .wslp-root { max-width: 640px; }
+  .wslp-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 6px; }
+  .wslp-btn { font: inherit; font-size: 12px; color: var(--dsw-alias-label-primary); background: transparent; border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  .wslp-btn-primary { border: 1px solid var(--dsw-alias-brand-primary); background: var(--dsw-alias-brand-primary); color: #fff; }
+  .wslp-btn:disabled { opacity: .5; cursor: default; }
+  .wslp-badge { background: rgba(80,200,120,.12); color: #7ddb9c; border: 1px solid rgba(80,200,120,.25); border-radius: 999px; padding: 0 6px; font-size: 11px; white-space: nowrap; }
+  .wslp-status { color: var(--dsw-alias-label-secondary); font-size: 12px; white-space: pre-wrap; word-break: break-all; margin: 0 0 6px; }
+  .wslp-card { border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .wslp-name { color: var(--dsw-alias-label-primary); font-weight: 600; font-size: 13px; }
+  .wslp-hint { color: var(--dsw-alias-label-secondary); font-size: 11px; margin: 0; }
+  .wslp-log { background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px; padding: 6px 8px; font-size: 11px; line-height: 1.5; color: var(--dsw-alias-label-secondary); height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-all; margin: 0; }
+  /* 进度条（0.3.3）：原地更新的瞬态，不进日志流 */
+  .wslp-progress { border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); border-radius: 6px; padding: 6px 8px; font-size: 11px; color: var(--dsw-alias-label-secondary); margin: 0; }
+  .wslp-progress-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dsw-alias-label-primary); }
+  .wslp-progress-track { height: 4px; border-radius: 2px; background: rgba(128,128,140,.18); margin-top: 4px; overflow: hidden; }
+  .wslp-progress-fill { height: 100%; border-radius: 2px; background: var(--dsw-alias-brand-primary); transition: width .4s linear; }
+</style>
+</head>
+<body>
+<div class="head">
+  <h1>dsh-wsl-panel · 内核同步 日志/进度 渲染预览（静态模拟，数据为演示假值）</h1>
+  <p>点「▶ 回放内核同步」左右同时跑一遍假同步：左 = 现役 0.3.1（硬编码序号 + 进度灌日志），右 = 0.3.3（动态序号 + 原地进度条 + 纯事件日志）。壳内实际渲染使用壳注入的主题变量。</p>
+</div>
+<div class="controls">
+  <button id="play" class="primary">▶ 回放内核同步</button>
+  <button id="reset">清空重置</button>
+  <span class="note" id="clock">阶段: —</span>
+</div>
+<div class="cols">
+  <div class="col">
+    <p class="col-tag"><b>旧版 0.3.1</b>（现役运行副本行为）：序号硬编码 ③①②④⑤⑥；进度/心跳全走日志流 → 9p 下 ≈225 行灌掉 40 行窗口，上方步骤信息被顶出视野</p>
+    <div class="wslp-root">
+      <div class="wslp-toolbar">
+        <button class="wslp-btn wslp-btn-primary">重启</button>
+        <button class="wslp-btn">停止</button>
+        <button class="wslp-btn">刷新状态</button>
+        <span class="wslp-badge">运行中 · http://127.0.0.1:41953</span>
+        <span class="wslp-badge">agent 0.3.0-rc.5</span>
+      </div>
+      <p class="wslp-status" id="stage-old">阶段: 同步内核（0s）</p>
+      <div class="wslp-card">
+        <p class="wslp-name">WSL 托管（极简模式验证）</p>
+        <p class="wslp-hint">「内核同步」把桌面包内核增量同步进 WSL（v0.3.1：进度与心跳全部进日志）</p>
+        <pre class="wslp-log" id="log-old">（暂无日志）</pre>
+      </div>
+    </div>
+  </div>
+  <div class="col">
+    <p class="col-tag"><b>新版 0.3.3</b>（本次改动）：序号发射时动态分配；进度原地更新不进日志；重活 async 化（轮询不再被阻塞，进度条实时动）</p>
+    <div class="wslp-root">
+      <div class="wslp-toolbar">
+        <button class="wslp-btn wslp-btn-primary">重启</button>
+        <button class="wslp-btn">停止</button>
+        <button class="wslp-btn">刷新状态</button>
+        <span class="wslp-badge">运行中 · http://127.0.0.1:41953</span>
+        <span class="wslp-badge">agent 0.3.0-rc.5</span>
+      </div>
+      <p class="wslp-status" id="stage-new">阶段: 同步内核（0s）</p>
+      <div class="wslp-card">
+        <p class="wslp-name">WSL 托管（极简模式验证）</p>
+        <p class="wslp-hint">「内核同步」把桌面包内核增量同步进 WSL（v0.3.3：进度条原地更新，日志只留事件）</p>
+        <div class="wslp-progress" id="prog-new" style="display:none">
+          <div class="wslp-progress-label" id="prog-label"></div>
+          <div class="wslp-progress-track" id="prog-track" style="display:none"><div class="wslp-progress-fill" id="prog-fill" style="width:0%"></div></div>
+        </div>
+        <pre class="wslp-log" id="log-new">（暂无日志）</pre>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var logOld = document.getElementById('log-old'), logNew = document.getElementById('log-new');
+  var progNew = document.getElementById('prog-new'), progLabel = document.getElementById('prog-label');
+  var progTrack = document.getElementById('prog-track'), progFill = document.getElementById('prog-fill');
+  var stageOld = document.getElementById('stage-old'), stageNew = document.getElementById('stage-new');
+  var clock = document.getElementById('clock');
+  var playBtn = document.getElementById('play'), resetBtn = document.getElementById('reset');
+  var timers = [];
+  var t0 = 0;
+
+  function clear(el) { el.textContent = ''; }
+  function addLog(el, line) {
+    if (el.textContent === '（暂无日志）') el.textContent = '';
+    el.textContent += line + '\n';
+    el.scrollTop = el.scrollHeight; // 追加后跟随尾部（新窗口内行少，不滚也看得全）
+  }
+  function setProgressOld(label) { addLog(logOld, label); }
+  function setProgressNew(p) {
+    progNew.style.display = '';
+    var pct = p.total ? Math.min(100, Math.round((p.done / p.total) * 100)) : null;
+    var parts = ['⏳ ' + p.label];
+    if (pct != null) parts.push(p.done + '/' + p.total + '（' + pct + '%）');
+    else if (p.done != null) parts.push(p.done + ' 个文件');
+    if (p.bytes != null) parts.push((p.bytes / 1048576).toFixed(1) + 'MB');
+    if (p.elapsedMs) parts.push('已用时 ' + fmtDur(p.elapsedMs));
+    progLabel.textContent = parts.join(' · ');
+    progTrack.style.display = pct != null ? '' : 'none';
+    progFill.style.width = (pct || 0) + '%';
+  }
+  function clearProgressNew() { progNew.style.display = 'none'; progFill.style.width = '0%'; }
+  function fmtDur(ms) { var s = Math.round(ms / 1000); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm' + ('0' + s % 60).slice(-2) + 's'; }
+
+  function reset() {
+    timers.forEach(clearTimeout); timers = [];
+    clear(logOld); clear(logNew); logOld.textContent = '（暂无日志）'; logNew.textContent = '（暂无日志）';
+    clearProgressNew(); playBtn.disabled = false; playBtn.textContent = '▶ 回放内核同步';
+    stageOld.textContent = '阶段: 同步内核（0s）'; stageNew.textContent = '阶段: 同步内核（0s）';
+    clock.textContent = '阶段: —';
+  }
+
+  // at(ms), fn() —— 旧版：进度/心跳进日志流；新版：进度走进度条，仅事件进日志
+  var SCRIPT = [
+    [200,  () => { addLog(logOld, '③ native 精确版本（linux 变体）：@koromix/koffi@3.2.1-linux, @img/sharp@0.34.2-linux');  // 0.3.1 硬编码：③ 在最前
+                  addLog(logNew, '① native 精确版本（linux 变体）：@koromix/koffi@3.2.1-linux, @img/sharp@0.34.2-linux'); }],
+    [600,  () => { addLog(logOld, '   镜像存在但依赖不全（51 个，上次解包可能中断），删除重建…');
+                  addLog(logNew, '   镜像存在但依赖不全（51 个，上次解包可能中断），删除重建…'); }],
+    [900,  () => { addLog(logOld, '   内核树在 app.asar 内，解包镜像 → C:\\Users\\<user>\\.dsh-wsl-panel\\kernel-mirror\\dsh-0.4.0-rc.1\\node_modules（WSL /mnt 才能直读）…');
+                  addLog(logNew, '   内核树在 app.asar 内，解包镜像 → C:\\Users\\<user>\\.dsh-wsl-panel\\kernel-mirror\\dsh-0.4.0-rc.1\\node_modules（WSL /mnt 才能直读）…'); }],
+    // 解包镜像：旧版无进度（同步阻塞，UI 冻 30s+）；新版进度条原地更新
+    [1200, () => { setProgressNew({ label: '解包镜像', done: 400, bytes: 13 * 1048576 }); }],
+    [1500, () => { setProgressNew({ label: '解包镜像', done: 4200, bytes: 120 * 1048576 }); }],
+    [1800, () => { setProgressNew({ label: '解包镜像', done: 8800, bytes: 260 * 1048576 }); }],
+    [2100, () => { setProgressNew({ label: '解包镜像', done: 12318, bytes: 433 * 1048576 }); }],
+    [2400, () => { clearProgressNew();
+                  addLog(logOld, '   建账本 6000/12318…');           // 0.3.1：建账本进度也进日志
+                  addLog(logOld, '   建账本 12000/12318…');
+                  addLog(logOld, '   镜像账本: 12318 文件 · 433MB（41230ms）');
+                  addLog(logNew, '   镜像账本: 12318 文件 · 433MB（41230ms）'); }],
+    [2700, () => { addLog(logOld, '① 探测 WSL…（发行版/安装目录/node）');
+                  addLog(logNew, '② 探测 WSL…（发行版/安装目录/node）'); }],
+    [2900, () => { addLog(logOld, '   发行版=Debian 安装目录=/opt/dsh-agent');
+                  addLog(logNew, '   发行版=Debian 安装目录=/opt/dsh-agent');
+                  addLog(logOld, '   同步源文件系统: 9p（在 %UserProfile%\\.wslconfig 加 [wsl2] virtiofs=true 后整树 cp 快一个数量级，见 README）');
+                  addLog(logNew, '   同步源文件系统: 9p（在 %UserProfile%\\.wslconfig 加 [wsl2] virtiofs=true 后整树 cp 快一个数量级，见 README）'); }],
+    [3200, () => { addLog(logOld, '② 版本比对：桌面包=0.4.0-rc.1 | WSL agent=0.3.0-rc.5');
+                  addLog(logNew, '③ 版本比对：桌面包=0.4.0-rc.1 | WSL agent=0.3.0-rc.5');
+                  addLog(logOld, '   账本: 期望 12318 文件 | WSL 无');
+                  addLog(logNew, '   账本: 期望 12318 文件 | WSL 无'); }],
+    [3500, () => { addLog(logOld, '④ 执行全量同步（native 补装 + 整树拷贝）…');
+                  addLog(logNew, '④ 执行全量同步（native 补装 + 整树拷贝）…'); }],
+    [3700, () => { addLog(logOld, '   WSL 内开始整树拷入（桌面镜像 → agent-staging）…');
+                  addLog(logNew, '   WSL 内开始整树拷入（桌面镜像 → agent-staging）…'); }],
+    // 整树拷入 451s@9p：旧版每 2s 一行「拷入中」→ 约 225 行；新版进度条原地刷新
+    [4000, () => { setProgressNew({ label: '拷入', done: 6520, total: 12318, bytes: 52 * 1048576 });
+                  setProgressOld('   拷入中: 6520 个文件 · 52.3MB'); }],
+    [4400, () => { setProgressNew({ label: '拷入', done: 12400, total: 12318, bytes: 121 * 1048576 });
+                  setProgressOld('   拷入中: 12400 个文件 · 121.6MB'); }],
+    [4800, () => { setProgressNew({ label: '拷入', done: 18900, total: 12318, bytes: 196 * 1048576 });
+                  setProgressOld('   拷入中: 18900 个文件 · 196.4MB'); }],
+    [5200, () => { setProgressNew({ label: '拷入', done: 24300, total: 12318, bytes: 271 * 1048576 });
+                  setProgressOld('   拷入中: 24300 个文件 · 271.9MB');
+                  setProgressOld('   ⏳ 同步进行中（WSL 暂无新输出），已用时 1m41s…'); }],
+    [5600, () => { setProgressNew({ label: '拷入', done: 29800, total: 12318, bytes: 348 * 1048576 });
+                  setProgressOld('   拷入中: 29800 个文件 · 348.2MB'); }],
+    [6000, () => { setProgressNew({ label: '拷入', done: 35200, total: 12318, bytes: 425 * 1048576 });
+                  setProgressOld('   拷入中: 35200 个文件 · 425.6MB'); }],
+    [6400, () => { setProgressNew({ label: '拷入', done: 12318, total: 12318, bytes: 512 * 1048576 });
+                  setProgressOld('   拷入中: 12318 个文件 · 512.0MB'); }],
+    [6800, () => { clearProgressNew();
+                  addLog(logOld, '   拷入完成 · 512.0MB（开始剔除非 linux 变体并校验）');
+                  addLog(logNew, '   拷入完成 · 512.0MB（开始剔除非 linux 变体并校验）'); }],
+    [7100, () => { addLog(logOld, '   ⏳ 正在清理 WSL 旧版本备份，已用时 3s…');
+                  setProgressNew({ label: '清理 WSL 旧版本备份', elapsedMs: 3000 }); }],
+    [7400, () => { addLog(logOld, '   ⏳ 正在清理 WSL 旧版本备份，已用时 6s…');
+                  setProgressNew({ label: '清理 WSL 旧版本备份', elapsedMs: 6000 }); }],
+    [7700, () => { addLog(logOld, '⑤ 同步完成；agent=0.4.0-rc.1（full）');
+                  addLog(logOld, '⑥ 清理上一版本备份（C 盘旧镜像/work + WSL agent-prev）…');
+                  addLog(logNew, '⑤ 同步完成；agent=0.4.0-rc.1（full）');
+                  addLog(logNew, '⑥ 清理上一版本备份（C 盘旧镜像/work + WSL agent-prev）…');
+                  clearProgressNew(); }],
+    [8000, () => { addLog(logOld, '   镜像 GC: 已删除 旧镜像 1 个（dsh-0.3.0-rc.4）；只保留当前版本 dsh-0.4.0-rc.1');
+                  addLog(logNew, '   镜像 GC: 已删除 旧镜像 1 个（dsh-0.3.0-rc.4）；只保留当前版本 dsh-0.4.0-rc.1');
+                  playBtn.disabled = false; playBtn.textContent = '▶ 再放一遍';
+                  clock.textContent = '回放结束（旧版日志 ' + logOld.textContent.split('\n').length + ' 行 / 新版 ' + logNew.textContent.split('\n').length + ' 行）'; }],
+  ];
+
+  function play() {
+    reset(); playBtn.disabled = true;
+    t0 = Date.now();
+    // 阶段行：同步内核（Xs）——新版 sinceMs 由 2s 轮询驱动，这里同步模拟
+    var stageTimer = setInterval(function () {
+      var s = Math.round((Date.now() - t0) / 1000);
+      stageOld.textContent = '阶段: 同步内核（' + s + 's）';
+      stageNew.textContent = '阶段: 同步内核（' + s + 's）';
+      clock.textContent = '阶段: 同步内核（' + s + 's）· 回放中';
+      if (Date.now() - t0 > 8200) clearInterval(stageTimer);
+    }, 500);
+    timers.push(stageTimer);
+    SCRIPT.forEach(function (ev) { timers.push(setTimeout(ev[1], ev[0])); });
+  }
+
+  playBtn.addEventListener('click', play);
+  resetBtn.addEventListener('click', reset);
+})();
+</script>
+</body>
+</html>

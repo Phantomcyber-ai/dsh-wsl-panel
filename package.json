@@ -1,0 +1,59 @@
+{
+  "name": "dsh-wsl-panel",
+  "icon": "./icon.svg",
+  "version": "0.4.1",
+  "description": "In-shell WSL hosting panel for DSH Desktop: a sidebar button hosts the dsh web kernel inside WSL with a real Linux PTY while the shell's minimal-mode presets keep working. Ships manifest-tracked kernel sync with incremental copy and cleanup, an explicit state machine, actionable error codes and a diagnostics bundle.",
+  "main": "lib/index.js",
+  "exports": {
+    "./icon": "./icon.svg",
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./locale/en.json": "./locale/en.json",
+    "./locale/zh.json": "./locale/zh.json"
+  },
+  "files": [
+    "icon.svg",
+    "bin/wslp-writer-x64",
+    "lib/index.js",
+    "lib/wsl-backend.js",
+    "lib/wsl-preflight.js",
+    "lib/errors.js",
+    "lib/state.js",
+    "lib/locks.js",
+    "lib/plog.js",
+    "lib/kernel-manifest.js",
+    "lib/sync-plan.js",
+    "lib/diag-bundle.js",
+    "lib/sync-models.js",
+    "lib/scripts/lib/versions.js",
+    "lib/compat.cjs",
+    "lib/client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "locale/en.json",
+    "locale/zh.json"
+  ],
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "wsl",
+    "minimal"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-runtime"
+      ],
+      "platform": "web"
+    }
+  }
+}

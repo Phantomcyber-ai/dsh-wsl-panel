@@ -1,0 +1,12 @@
+# DSH WSL Panel (persistent bundle)
+#
+# Registers the wsl-panel plugin into the host composition:
+#   - HTTP bridge  POST /api/dsh-wsl-panel/call (loopback-only) for the
+#     Shell button / in-shell panel / Settings page.
+#   - drives the WSL-hosted dsh web kernel via the vendored wsl-backend.js
+#     (dsh_desktop, MIT) — install @deepseek-ai/dsh inside WSL, spawn
+#     `wsl.exe -d <distro> -e sh -lc '... node bin.js web --port 0'`,
+#     parse the ready-line URL, stop via pid-file kill (never --terminate).
+- insert:
+    - id: dsh-wsl-panel
+      name: dsh-wsl-panel

@@ -1,0 +1,12 @@
+# 本 crate 专用 crates.io 镜像（rsproxy）——只影响 writer/ 构建产物，不动全局 ~/.cargo 配置
+[source.crates-io]
+replace-with = 'rsproxy-sparse'
+
+[source.rsproxy-sparse]
+registry = "sparse+https://rsproxy.cn/index/"
+
+# musl 目标：本机无 cc/交叉 gcc → 用工具链自带的 rust-lld 自包含链接（纯 Rust 依赖成立）
+[target.x86_64-unknown-linux-musl]
+linker = "rust-lld"
+
+
