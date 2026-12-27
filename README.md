@@ -294,5 +294,5 @@ test/contract.mjs        契约测试（纯逻辑 85 项；`node test/contract.m
 
 ## 许可与第三方代码
 
-- 本项目采用 MIT 许可，详见 `LICENSE`。
+- 本项目采用 **MITNC-1.1（MIT + No Capture License）**，详见 `LICENSE`；属 source-available 自定义许可（非 OSI 认证开源许可），GitHub 显示为 Other，`package.json` 按 npm 规范标 `SEE LICENSE IN LICENSE`。
 - `lib/wsl-backend.js`（vendored 自 `dsh_desktop`）及 `lib/compat.cjs` 中的兼容片段来自 DSH Desktop（MIT，未改动）；其版权归原作者所有，按 MIT 许可随本仓库分发。
