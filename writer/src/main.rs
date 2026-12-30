@@ -232,13 +232,14 @@ fn run() -> i32 {
             let dst = args.dst.clone();
             scope.spawn(move || {
                 let mut buf = vec![0u8; CH as usize];
-                let mut local_bytes: u64 = 0;
                 for (i, (rel, size, want_sha)) in files {
                     let sp = src.join(rel);
                     let dp = dst.join(rel);
                     match copy_hash_verify(&sp, &dp, &mut buf) {
                         Ok(observed) => {
-                            local_bytes += observed.0;
+                            // 每文件完成即累加全局字节：原实现在 worker 末尾一次性 fetch_add，
+                            // 导致 250ms 进度泵在拷贝期间始终读到 bytes=0，结束时突跳。
+                            bytes.fetch_add(observed.0, Ordering::Relaxed);
                             if observed.1 != *want_sha || observed.0 != *size {
                                 mismatch.fetch_add(1, Ordering::Relaxed);
                                 let mut bs = bad_samples.lock().unwrap();
@@ -260,7 +261,6 @@ fn run() -> i32 {
                     done.fetch_add(1, Ordering::Relaxed);
                     finished.fetch_add(1, Ordering::Relaxed);
                 }
-                bytes.fetch_add(local_bytes, Ordering::Relaxed);
             });
         }
         // 进度泵：250ms 节流（NDJSON 走 stdout，宿主 runWslAsync onLine 逐行接）

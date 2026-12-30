@@ -105,7 +105,8 @@ console.log('[envelope] OK');
 //    改了原件 = 直接 FAIL：请改纠错层，而不是改原件。
 const crypto = require('node:crypto');
 const fsx = require('node:fs');
-const VENDORED_SHA = { 'lib/wsl-backend.js': '0243ce5857d19a14fbd92530ac22dc47ae08bd558cc82289ce44b3278c49cc97' };
+// 开源发布版为脱敏副本（与本机安装副本的原件哈希不同），钉子对齐 OSS 版逐字节内容
+const VENDORED_SHA = { 'lib/wsl-backend.js': '0386ca2eea71b949cb6fe4b83aa1929c8e661baeba46ab48827ba7bdb9f84d15' };
 for (const [rel, want] of Object.entries(VENDORED_SHA)) {
   const got = crypto.createHash('sha256')
     .update(fsx.readFileSync(fileURLToPath(new URL('../' + rel, import.meta.url)))).digest('hex');
@@ -363,6 +364,36 @@ console.log('[v0.3.1] 自动清理旧备份 + 同步进度/日志刷新回归 OK
   if (r2.done !== 2 || r2.bytes !== 1 + 4096) hard('copytree-resume', JSON.stringify(r2));
   fsx2.rmSync(srcT, { recursive: true, force: true });
   fsx2.rmSync(dstT, { recursive: true, force: true });
+
+  // 14.2b copyTreeAsync 进度累计（0.4.2）：跨多层子目录 done/bytes 必须全局单调递增，
+  //  不得把每层子目录的局部计数当全局进度上报（旧实现会反复归零/乱跳）
+  {
+    const srcP = tmpDir('wslp-smoke-ctprog-src-');
+    const dstP = tmpDir('wslp-smoke-ctprog-dst-');
+    const dirs = ['a', 'a/b', 'a/b/c', 'x', 'x/y'];
+    let wantFiles = 0, wantBytes = 0;
+    for (const d of dirs) {
+      fsx2.mkdirSync(pathx.join(srcP, d), { recursive: true });
+      for (let i = 0; i < 210; i++) {
+        const sz = 10 + (i % 17);
+        fsx2.writeFileSync(pathx.join(srcP, d, 'f' + i + '.bin'), 'z'.repeat(sz));
+        wantFiles += 1; wantBytes += sz;
+      }
+    }
+    const prog = [];
+    const rP = await I.copyTreeAsync(srcP, pathx.join(dstP, 'mirror'), { onProgress: (p) => prog.push(p) });
+    if (rP.done !== wantFiles || rP.bytes !== wantBytes) hard('copytree-progress-total', JSON.stringify({ rP, wantFiles, wantBytes }));
+    if (prog.length < 2) hard('copytree-progress-emitted', '进度回调不足: ' + prog.length);
+    let prevDone = 0, prevBytes = 0;
+    for (const p of prog) {
+      if (p.done < prevDone || p.bytes < prevBytes) hard('copytree-progress-monotonic', JSON.stringify({ p, prevDone, prevBytes }));
+      prevDone = p.done; prevBytes = p.bytes;
+    }
+    const last = prog[prog.length - 1];
+    if (last.done !== wantFiles || last.bytes !== wantBytes) hard('copytree-progress-final', JSON.stringify({ last, wantFiles, wantBytes }));
+    fsx2.rmSync(srcP, { recursive: true, force: true });
+    fsx2.rmSync(dstP, { recursive: true, force: true });
+  }
 
   // 14.3 进度 = 原地瞬态：state.progress 更新但**不进** state.log；NDJSON 节流（label 变化才落）
   const logLenBefore = I.snapshot().log.length;

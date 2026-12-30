@@ -317,6 +317,14 @@ function tmp(prefix) {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
+// ---------- 8. writer 进度字节实时累加（0.4.2 回归） ----------
+{
+  const src = fs.readFileSync(path.join(here, '..', 'writer', 'src', 'main.rs'), 'utf8');
+  ok('writer/progress-bytes-per-file',
+    src.includes('bytes.fetch_add(observed.0, Ordering::Relaxed);') && !src.includes('local_bytes'),
+    'writer 必须在每文件完成后累加全局 bytes，不得延迟到 worker 末尾');
+}
+
 // ---------- 汇总 ----------
 const failed = results.filter((r) => !r.pass);
 for (const r of results) {

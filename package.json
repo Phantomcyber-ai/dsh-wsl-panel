@@ -1,7 +1,7 @@
 {
   "name": "dsh-wsl-panel",
   "icon": "./icon.svg",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "In-shell WSL hosting panel for DSH Desktop: a sidebar button hosts the dsh web kernel inside WSL with a real Linux PTY while the shell's minimal-mode presets keep working. Ships manifest-tracked kernel sync with incremental copy and cleanup, an explicit state machine, actionable error codes and a diagnostics bundle.",
   "main": "lib/index.js",
   "exports": {
